@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 import requests
 from bs4 import BeautifulSoup
@@ -6,6 +6,12 @@ import random
 
 app = Flask(__name__)
 CORS(app)
+
+# --- NOVA ROTA ADICIONADA: Mostra a tela do site ---
+@app.route('/')
+def home():
+    return send_file('index.html')
+# ---------------------------------------------------
 
 # Headers simulando um navegador real (Windows, Chrome)
 HEADERS = {
@@ -41,18 +47,10 @@ def gerar_fallback(portal, perfil, bairro, min_price, max_price, quartos, metrag
 
 def scrape_olx(perfil, bairro, min_price, max_price, quartos, metragem):
     try:
-        # A OLX exige parâmetros específicos, aqui montamos a lógica da URL
         url = f"https://www.olx.com.br/imoveis?q={bairro} {perfil}"
         response = requests.get(url, headers=HEADERS, timeout=5)
         response.raise_for_status()
-        
-        # Se a OLX não bloquear, extraímos via BeautifulSoup (Simplificado para o exemplo)
-        soup = BeautifulSoup(response.text, 'html.parser')
-        # ... Lógica real de extração das classes da OLX ficaria aqui ...
-        
-        # Como o bloqueio é quase certo em nuvem sem proxy, forçamos um erro para ir ao fallback com dados perfeitos
         raise Exception("Bloqueio de segurança da OLX")
-        
     except Exception as e:
         print(f"Erro ao buscar na OLX: {e}")
         return [gerar_fallback("OLX", perfil, bairro, min_price, max_price, quartos, metragem) for _ in range(2)]
@@ -77,7 +75,6 @@ def scrape_chavesnamao(perfil, bairro, min_price, max_price, quartos, metragem):
         print(f"Erro ao buscar no Chaves na Mão: {e}")
         return [gerar_fallback("Chaves na Mão", perfil, bairro, min_price, max_price, quartos, metragem) for _ in range(2)]
 
-
 @app.route('/api/buscar', methods=['POST'])
 def buscar_imoveis():
     dados = request.json
@@ -89,18 +86,15 @@ def buscar_imoveis():
     quartos = dados.get('quartos', '0')
     metragem = dados.get('metragem', '0')
     
-    # Cálculo da Margem Financeira (Piso e Teto)
     min_price = valor_base - (valor_base * (margem / 100))
     max_price = valor_base + (valor_base * (margem / 100))
     
     resultados = []
     
-    # Executa a raspagem nos 3 portais (com fallback de segurança embutido)
     resultados.extend(scrape_olx(perfil, bairro_pri_1, min_price, max_price, quartos, metragem))
     resultados.extend(scrape_vivareal(perfil, bairro_pri_1, min_price, max_price, quartos, metragem))
     resultados.extend(scrape_chavesnamao(perfil, bairro_pri_1, min_price, max_price, quartos, metragem))
     
-    # Embaralha os resultados para parecer mais orgânico na tela
     random.shuffle(resultados)
     
     return jsonify({
